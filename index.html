@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>NexOps AI</title>
+<meta name="claude:search" content="NexOps AI is a DevOps helper for beginners. Ask questions or explain errors with AI, generate Dockerfiles and GitHub Actions workflows, and open Vercel's import page for a GitHub repository.">
+<style>
+:root{--bg:#0f1b2d;--panel:#0a1322;--line:#2c4160;--text:#e6edf5;--accent:#fcd34d}
+@media(prefers-color-scheme:light){:root:not([data-theme="dark"]){--bg:#f3f6fa;--panel:#fff;--line:#c5d1e0;--text:#132238;--accent:#fbbf24}}
+:root[data-theme="light"]{--bg:#f3f6fa;--panel:#fff;--line:#c5d1e0;--text:#132238;--accent:#fbbf24}
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,sans-serif}
+main{max-width:760px;margin:auto;padding:20px}
+h1{margin:0}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
+button,.btn{font:inherit;padding:8px 14px;border-radius:6px;border:1px solid var(--line);background:var(--panel);color:var(--text);cursor:pointer;text-decoration:none;display:inline-block}
+button.go,.btn,nav button[aria-current]{background:var(--accent);color:#132238;border-color:var(--accent);font-weight:600}
+button:disabled{opacity:.5}
+label{display:block;margin:10px 0}
+input,select,textarea{display:block;width:100%;font:inherit;padding:9px;border-radius:6px;border:1px solid var(--line);background:var(--panel);color:var(--text)}
+pre{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;overflow-x:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>NexOps AI</h1>
+<div>Your intelligent DevOps and cloud copilot</div>
+<nav id="nav"></nav>
+
+<section id="ai">
+<label>What do you need?<select id="mode">
+<option value="Answer this DevOps question">Ask a question</option>
+<option value="Explain this error: meaning, causes, fix steps, prevention">Explain an error</option>
+<option value="Give the command for this task with syntax, explanation and example output labelled as an example">Find a command</option>
+<option value="Review this Dockerfile for security, size and mistakes, then give an improved one">Check a Dockerfile</option>
+</select></label>
+<label>Your text (remove passwords and keys)<textarea id="q" rows="6" maxlength="6000" placeholder="Example: port is already allocated"></textarea></label>
+<label>Language<select id="lang"><option>simple English</option><option value="simple Telugu, keeping commands in English">Telugu</option></select></label>
+<button class="go" id="ask">Get answer</button>
+<pre id="answer" hidden></pre>
+</section>
+
+<section id="docker" hidden>
+<label>Project type<select id="kind"><option value="python">Python</option><option value="node">Node.js</option></select></label>
+<label>Version<input id="ver" value="3.12"></label>
+<label>Port<input id="port" type="number" value="8000"></label>
+<label>Start command<input id="start" value="python app.py"></label>
+<button class="go" id="mkd">Generate Dockerfile</button>
+</section>
+
+<section id="cicd" hidden>
+<label>Project type<select id="ci"><option value="python">Python (pytest)</option><option value="node">Node.js (npm test)</option></select></label>
+<button class="go" id="mkc">Generate GitHub Actions workflow</button>
+</section>
+
+<section id="deploy" hidden>
+<label>Public GitHub repository link<input id="repo" placeholder="https://github.com/user/project"></label>
+<button class="go" id="mkv">Prepare deployment</button>
+<p><a class="btn" id="vercel" target="_blank" rel="noopener noreferrer" hidden>Open Vercel import page</a></p>
+<p>You finish the deployment on Vercel. A separate backend or database must be hosted on its own.</p>
+</section>
+
+<section id="history" hidden>
+<p>Your last 20 AI answers are saved in this browser.</p>
+<div id="list"></div>
+</section>
+
+<div id="out" hidden>
+<h2 id="name"></h2>
+<pre id="file"></pre>
+<button id="copy">Copy</button> 
+</div>
+<p id="msg" role="status"></p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const tabs={ai:"AI assistant",docker:"Dockerfile",cicd:"CI/CD",deploy:"Deploy",history:"History"};
+function show(t){
+  for(const k in tabs){$(k).hidden=k!==t;$("b-"+k).toggleAttribute("aria-current",k===t)}
+  $("out").hidden=true;$("msg").textContent="";
+  if(t==="history")loadHistory();
+}
+const KEY="nexops-history";
+function readHistory(){try{const h=JSON.parse(localStorage.getItem(KEY));return Array.isArray(h)?h:[]}catch{return []}}
+function writeHistory(h){try{localStorage.setItem(KEY,JSON.stringify(h.slice(0,50)));return true}catch{return false}}
+function loadHistory(){
+  const list=$("list"),h=readHistory();
+  list.textContent=h.length?"":"No saved answers yet. Ask a question in AI assistant.";
+  for(const x of h){
+    const box=document.createElement("details"),title=document.createElement("summary"),text=document.createElement("pre"),del=document.createElement("button");
+    title.textContent=new Date(x.t).toLocaleDateString()+": "+x.q.slice(0,60);
+    text.textContent="You asked:\n"+x.q+"\n\nAnswer:\n"+x.a;
+    del.textContent="Delete";
+    del.onclick=()=>{
+      if(del.textContent==="Delete"){del.textContent="Confirm delete";return}
+      writeHistory(readHistory().filter(y=>y.t!==x.t));loadHistory();
+    };
+    box.append(title,text,del);list.append(box);
+  }
+}
+let fileName="";
+function output(name,text){fileName=name;$("name").textContent=name;$("file").textContent=text;$("out").hidden=false;$("msg").textContent=""}
+for(const id of ["docker","cicd"])$(id).addEventListener("input",()=>$("out").hidden=true);
+
+$("kind").onchange=()=>{const p=$("kind").value==="python";$("ver").value=p?"3.12":"22";$("port").value=p?8000:3000;$("start").value=p?"python app.py":"node server.js"};
+$("mkd").onclick=()=>{
+  const v=$("ver").value.trim(),port=Number($("port").value),start=$("start").value.trim();
+  $("out").hidden=true;
+  if(!/^\d+(\.\d+){0,2}$/.test(v)||!Number.isInteger(port)||port<1||port>65535||!start){$("msg").textContent="Check the version, port and start command.";return}
+  const p=$("kind").value==="python";
+  output("Dockerfile",[
+    p?`FROM python:${v}-slim`:`FROM node:${v}-alpine`,"WORKDIR /app",
+    p?"COPY requirements.txt .":"COPY package*.json ./",
+    p?"RUN pip install --no-cache-dir -r requirements.txt":"RUN npm ci --omit=dev",
+    "COPY . .",p?"USER nobody":"USER node",`EXPOSE ${port}`,"CMD "+JSON.stringify(["sh","-c",start]),"",
+    "# Also add a .dockerignore listing: .git, **/.env, **/node_modules",
+    `# Build: docker build -t my-app .`,`# Run:   docker run -p ${port}:${port} my-app`].join("\n"));
+};
+$("mkc").onclick=()=>{
+  const p=$("ci").value==="python";
+  output("ci.yml",`# Save as .github/workflows/ci.yml
+name: CI
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4   # get the code
+      - uses: actions/setup-${p?"python":"node"}@v${p?5:4}   # install the language
+        with:
+          ${p?'python-version: "3.12"':"node-version: 22"}
+      - run: ${p?"pip install -r requirements.txt pytest":"npm ci"}   # dependencies
+      - run: ${p?"python -m pytest":"npm test"}   # tests
+`);
+};
+$("repo").oninput=()=>$("vercel").hidden=true;
+$("mkv").onclick=()=>{
+  const u=$("repo").value.trim().replace(/\/$/,"");
+  const ok=/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/.test(u);
+  $("vercel").hidden=!ok;
+  $("msg").textContent=ok?"":"Enter a link like https://github.com/user/project";
+  if(ok)$("vercel").href="https://vercel.com/new/clone?repository-url="+encodeURIComponent(u);
+};
+$("copy").onclick=()=>navigator.clipboard.writeText($("file").textContent).then(()=>$("msg").textContent="Copied",()=>$("msg").textContent="Copy failed. Select the text and copy it.");
+
+$("ask").onclick=async()=>{
+  const q=$("q").value.trim(),a=$("answer");
+  if(!q){$("msg").textContent="Type your question or paste the error first.";return}
+  $("ask").disabled=true;a.hidden=false;a.textContent="Thinking…";$("msg").textContent="";
+  try{
+    const r=await fetch("/api/ask",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({q,mode:$("mode").selectedIndex,telugu:$("lang").selectedIndex===1})});
+    const data=await r.json().catch(()=>({}));
+    if(!r.ok||!data.text)throw new Error(data.error||"Could not reach the AI backend ("+r.status+").");
+    a.textContent=data.text;
+    $("msg").textContent=writeHistory([{t:Date.now(),q,a:data.text},...readHistory()])?"Saved to History.":"Answer shown, but it could not be saved.";
+  }catch(e){a.hidden=true;$("msg").textContent=e.message}
+  $("ask").disabled=false;
+};
+</script>
+</body>
+</html>
